@@ -15,7 +15,8 @@ import matplotlib.pyplot as plt
 
 
 def plot_sensors(hf_rec, view_axis=None, sensor_type_symbols=None, 
-                 sensor_type_colors=None, coordinate_field_name='position', 
+                 sensor_type_colors=None, coordinate_field_name='position',
+                 plot_orientations=True, tmat_scaling=10.0,
                  fig=None, click_callback=None, camera=None, 
                  ):
     """
@@ -47,6 +48,46 @@ def plot_sensors(hf_rec, view_axis=None, sensor_type_symbols=None,
 
     """
     
+    # Convenience function to create tmat
+    def generate_cones(origin, tmat, scaling=1.0):
+        c = []
+        origin = origin.flatten()
+        
+        c.append(go.Cone(
+               x=[origin[0]], y=[origin[1]], z=[origin[2]],
+               u=tmat[0, 0:1]*scaling, v=tmat[0,1:2]*scaling, w=tmat[0,2:]*scaling,
+               colorscale=[[0, 'red'], [1, 'red']], # Force a single color
+               showscale=False,
+               name='X-Axis' , sizemode="absolute",
+    sizeref=scaling,
+    anchor="tail"))
+          
+        if tmat.shape[0]>1:
+            cy = go.Cone(
+                   x=[origin[0]], y=[origin[1]], z=[origin[2]],
+                   u=tmat[1, 0:1]*scaling, v=tmat[1, 1:2]*scaling, w=tmat[1,2:]*scaling,
+                   colorscale=[[0, 'green'], [1, 'green']], # Force a single color
+                   showscale=False, name='Y-Axis' , sizemode="absolute",
+        sizeref=scaling,
+        anchor="tail")
+            c.append(cy)
+                 
+        if tmat.shape[0]>2:
+            cz = go.Cone(
+                   x=[origin[0]], y=[origin[1]], z=[origin[2]],
+                   u=tmat[2,0:1]*scaling, v=tmat[2,1:2]*scaling, w=tmat[2,2:]*scaling,
+                   colorscale=[[0, 'blue'], [1, 'blue']], # Force a single color
+                   showscale=False,
+                   name='Z-Axis'
+                , sizemode="absolute",
+            sizeref=scaling,
+            anchor="tail")
+            c.append(cz)
+   
+   
+        return c
+    
+        
     sensor_types = list(hf_rec.keys())
     
     if fig is None:
@@ -68,12 +109,16 @@ def plot_sensors(hf_rec, view_axis=None, sensor_type_symbols=None,
         sensor_type_colors = dict(zip(sensor_types, standard_colors))
                     
     traces = []
+    tmat_traces = []
     for s_type in sensor_types:
         coors = []
         sensors = list(hf_rec[s_type].keys())
         for s in sensors:
             if coordinate_field_name in hf_rec[s_type][s].attrs:
                 coors.append(hf_rec[s_type][s].attrs[coordinate_field_name])
+                if plot_orientations and 'transformation_matrix' in hf_rec[s_type][s].attrs:
+                    tmat = np.array(hf_rec[s_type][s].attrs['transformation_matrix'])
+                    tmat_traces.append(generate_cones(coors[-1], tmat, scaling=tmat_scaling))
             else:
                 coors.append([np.nan, np.nan, np.nan])
                 
@@ -85,10 +130,11 @@ def plot_sensors(hf_rec, view_axis=None, sensor_type_symbols=None,
             go.Scatter3d(x=coors[:,0], y=coors[:,1], z=coors[:,2], mode='markers', 
                          name=s_type, text=sensors, hovertemplate=ht))
         
+        
         if click_callback is not None:
             traces[-1].on_click(click_callback(s_type, s))
         
-    fig.add_traces(traces)    
+    fig.add_traces(traces) 
     
     if ~only_update_data:
         if camera is None:
@@ -107,6 +153,8 @@ def plot_sensors(hf_rec, view_axis=None, sensor_type_symbols=None,
     
     for i,d in enumerate(fig.data):
         fig.data[i].marker.symbol = sensor_type_symbols[fig.data[i].name]
+    
+    fig.add_traces([a for b in tmat_traces for a in b])
             
     return fig
 

@@ -12,7 +12,8 @@ def apply_to_all_data(hf, fun=lambda x: x, pattern='*', output_path='tmp.h5'):
     hf : obj
         object from h5py representing a group or file
     fun : function
-        function to apply to relevant datasets
+        function to apply to relevant datasets; if dict, several functions can be applied to different patterns
+        example: {'/acceleration/*': acc_fun, '/strain/S_L957/*': strain_fun} - this input ignores the pattern input
     pattern : default='*'
         pattern to match with full paths, defining what datasets to filter;
         follows convention of `fnmatch` function in the `fnmatch` package, see
@@ -40,13 +41,18 @@ def apply_to_all_data(hf, fun=lambda x: x, pattern='*', output_path='tmp.h5'):
     print(output_path)
     with h5py.File(output_path, 'w') as hf_out:
         names = get_all_dataset_names(hf)
-        names_to_filter = [s for s in names if fnmatch.fnmatch(s, pattern)]
-        
+
         for obj in hf:
             hf.copy(obj, hf_out, expand_external=True)
 
         for key in hf.attrs:
             hf_out.attrs[key] = hf.attrs[key]
 
-        for name in names_to_filter:
-            hf_out[name][:] = fun(hf_out[name][:])
+        if type(fun) is not dict:
+            fun = {pattern: fun}
+        
+        for pattern in fun:
+            names_to_filter = [s for s in names if fnmatch.fnmatch(s, pattern)] 
+
+            for name in names_to_filter:
+                hf_out[name][:] = fun[pattern](hf_out[name][:])
